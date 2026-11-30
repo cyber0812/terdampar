@@ -69,36 +69,95 @@ export const NAMES = {
   rt: ['Bu RT Yati'],
 };
 
-// ===== Jalan (x = arah jalan, pemain cuma gerak di x) =====
-export const LANE_Z = 1.4;        // garis trotoar tempat orang jalan
-export const WALK = { x0: -66, x1: 66 };
-export const WARUNG_X = 0;
-export const WARUNG = { x0: -4.6, x1: 4.6 };
-export const COUNTER = [{ x: -1.3, z: 1.15 }, { x: 1.5, z: 1.15 }];
-export const QUEUE = [{ x: -3.6, z: 1.6 }, { x: 3.9, z: 1.6 }, { x: -5.6, z: 1.7 }, { x: 6.0, z: 1.7 }];
-export const INSIDE = { z: -1.2 }; // posisi pemain di balik meja
-export const METER = { x: -6.0 };
-export const DROP = { x: -6.4 };
-export const ZONES = [
-  { n: 'Rumah Warga', x0: -66, x1: -18 },
-  { n: 'Warung & Masjid', x0: -18, x1: 24 },
-  { n: 'MegaMart & Sawah', x0: 24, x1: 66 },
-];
+// ===== Peta: beberapa daerah, pindah daerah lewat ujung map =====
+// Koordinat: x = kiri-kanan, z = atas(utara, negatif) ke bawah(selatan, positif). Kamera dari selatan.
+export const AREAS = {
+  warung: { n: 'Warung Kompak', x0: -22, x1: 22, z0: -9, z1: 11, road: [5.2, 9.4],
+    exits: [{ s: 'w', a: -3, b: 4, to: 'rumah', l: '🏘️ Perumahan' }, { s: 'e', a: -3, b: 4, to: 'kota', l: '🏙️ Kota' },
+            { s: 'n', a: -10.4, b: -6.2, to: 'pasar', l: '🧺 Pasar' }, { s: 's', a: -3, b: 3, to: 'sawah', l: '🌾 Sawah' }] },
+  rumah: { n: 'Perumahan Warga', x0: -24, x1: 24, z0: -9, z1: 9,
+    exits: [{ s: 'e', a: -3, b: 4, to: 'warung', l: '🏪 Warung' }] },
+  pasar: { n: 'Pasar & Agen Grosir', x0: -20, x1: 20, z0: -8, z1: 9,
+    exits: [{ s: 's', a: -3, b: 3, to: 'warung', l: '🏪 Warung' }] },
+  sawah: { n: 'Sawah & Masjid', x0: -22, x1: 22, z0: -9, z1: 9,
+    exits: [{ s: 'n', a: -3, b: 3, to: 'warung', l: '🏪 Warung' }] },
+  kota: { n: 'Kota & MegaMart', x0: -22, x1: 22, z0: -9, z1: 11, road: [5.2, 9.4],
+    exits: [{ s: 'w', a: -3, b: 4, to: 'warung', l: '🏪 Warung' }] },
+};
+// rintangan (kotak x0,x1,z0,z1) per daerah
+export const OBST = {
+  warung: [[-5.6, 7.0, -9, -1.7], [-19.6, -10.6, -9, -4.4], [10.6, 19.6, -9, -4.4], [-6.75, -6.05, -2.35, -1.75],
+           [-21, -19.8, -1.2, 0.2], [19.8, 21, -1.2, 0.2], [-9.5, -8.7, 1.3, 2.1], [8.7, 9.5, 1.3, 2.1]],
+  rumah: [[-21.6, -12.4, -9, -4.4], [-10, -2, -9, -4.4], [0.6, 9.4, -9, -4.4], [12, 22, -9, -4.4], [-3.4, -0.6, 3.6, 5.6], [-24, -22.6, -9, 9]],
+  pasar: [[-5, 5, -8, -3.6], [-17.5, -8, -8, -4.2], [8, 17.5, -8, -4.2], [-16, -12, 2.4, 4.2], [12, 16, 2.4, 4.2]],
+  sawah: [[7.5, 17.5, -9, -4.2], [-12.4, -7.6, -5.6, -3.4]],
+  kota: [[-6, 10, -9, -4.4], [-20, -9, -9, -4.4], [12, 21, -9, -4.4]],
+};
+export const LANE_Z = 3.9;        // trotoar depan warung
+export const WARUNG = { x0: -5.4, x1: 5.4 };
+export const COUNTER = [{ x: -1.6, z: -0.9 }, { x: 1.6, z: -0.9 }];
+export const QUEUE = [{ x: -3.9, z: 0.4 }, { x: 3.9, z: 0.4 }, { x: -6.1, z: 1.1 }, { x: 6.1, z: 1.1 }];
+export const INSIDE = { z: -3.0 }; // posisi pemain di balik meja
+export const METER = { a: 'warung', x: -6.4, z: -1.2 };
+export const DOOR = { x: 6.2, z: -0.9 };  // pintu samping warung
 export const HOUSES = {
-  rt:    { n: 'Rumah Bu RT',     x: -24, w: 9, col: 0xf1dfc6, roof: 0xb9462f, two: false },
-  haji:  { n: 'Rumah Pak Haji',  x: -36, w: 11, col: 0xeee7da, roof: 0x9b3a2a, two: true },
-  sri:   { n: 'Rumah Mbak Sri',  x: -48, w: 8, col: 0xf7e3b5, roof: 0x3d4f6b, two: false },
-  kos:   { n: 'Kos Pak Darto',   x: -59, w: 10, col: 0xdad6ec, roof: 0x6b4a8a, two: true },
-  guru:  { n: 'Rumah Bu Guru',   x: -12, w: 8, col: 0xf4d6cf, roof: 0xb9462f, two: false },
+  rt:   { n: 'Rumah Bu RT',    a: 'warung', x: -15, w: 9,  col: '#f1dfc6', roof: '#b9462f', two: false },
+  guru: { n: 'Rumah Bu Guru',  a: 'warung', x: 15,  w: 9,  col: '#f4d6cf', roof: '#9b3a2a', two: false },
+  haji: { n: 'Rumah Pak Haji', a: 'rumah',  x: -17, w: 9,  col: '#eee7da', roof: '#8a3a2a', two: true },
+  sri:  { n: 'Rumah Mbak Sri', a: 'rumah',  x: -6,  w: 8,  col: '#f7e3b5', roof: '#3d4f6b', two: false },
+  kos:  { n: 'Kos Pak Darto',  a: 'rumah',  x: 17,  w: 10, col: '#dad6ec', roof: '#6b4a8a', two: true },
 };
 export const PLACES = {
-  masjid:   { n: 'Masjid Al-Ikhlas', x: 14 },
-  megamart: { n: 'MegaMart', x: 34 },
-  sawah:    { n: 'Sawah Pak Lurah', x: 54 },
-  pos:      { n: 'Pos Ronda', x: 26 },
+  home:     { n: 'Rumah Kita',        a: 'rumah', x: 5,   z: -3.4 },
+  pos:      { n: 'Pos Ronda',         a: 'rumah', x: -2,  z: 6.4 },
+  grosir:   { n: 'Agen Grosir Koh Ahan', a: 'pasar', x: 0, z: -2.8 },
+  masjid:   { n: 'Masjid Al-Ikhlas',  a: 'sawah', x: 12.5, z: -3.4 },
+  sawah:    { n: 'Sawah Pak Lurah',   a: 'sawah', x: -10, z: -2.6 },
+  megamart: { n: 'MegaMart',          a: 'kota',  x: 2,   z: -3.4 },
 };
-export function placeX(k) { return HOUSES[k] ? HOUSES[k].x : PLACES[k] ? PLACES[k].x : 0; }
+export function placePos(k) {
+  if (HOUSES[k]) return { a: HOUSES[k].a, x: HOUSES[k].x, z: -3.5 };
+  if (PLACES[k]) return PLACES[k];
+  return { a: 'warung', x: 0, z: 0 };
+}
 export function placeName(k) { return HOUSES[k] ? HOUSES[k].n : PLACES[k] ? PLACES[k].n : k; }
+export function near(p, pos, r) { return p.a === pos.a && Math.hypot(p.x - pos.x, p.z - pos.z) < r; }
+// tabrakan: geser per sumbu, badan radius 0.35
+export function collide(a, x, z) {
+  for (const o of OBST[a] || []) if (x > o[0] - 0.35 && x < o[1] + 0.35 && z > o[2] - 0.35 && z < o[3] + 0.35) return true;
+  return false;
+}
+// cari exit kalau posisi nembus pinggir map
+export function exitAt(a, x, z) {
+  const A = AREAS[a]; if (!A) return null;
+  for (const e of A.exits) {
+    if (e.s === 'w' && x < A.x0 + 0.4 && z > e.a && z < e.b) return e;
+    if (e.s === 'e' && x > A.x1 - 0.4 && z > e.a && z < e.b) return e;
+    if (e.s === 'n' && z < A.z0 + 0.4 && x > e.a && x < e.b) return e;
+    if (e.s === 's' && z > A.z1 - 0.4 && x > e.a && x < e.b) return e;
+  }
+  return null;
+}
+// titik muncul pas masuk daerah `to` dari daerah `from`
+export function spawnFrom(to, from) {
+  const A = AREAS[to], e = A.exits.find(q => q.to === from) || A.exits[0];
+  const m = (e.a + e.b) / 2;
+  if (e.s === 'w') return { x: A.x0 + 1.4, z: m };
+  if (e.s === 'e') return { x: A.x1 - 1.4, z: m };
+  if (e.s === 'n') return { x: m, z: A.z0 + 1.4 };
+  return { x: m, z: A.z1 - 1.4 };
+}
+export function moveIn(a, x, z, dx, dz) {
+  const A = AREAS[a];
+  let nx = x + dx, nz = z + dz;
+  if (collide(a, nx, z)) nx = x;
+  if (collide(a, nx, nz)) nz = z;
+  // pinggir map: boleh lewat cuma di bukaan exit
+  const ex = exitAt(a, nx, nz);
+  if (!ex) { nx = Math.max(A.x0 + 0.4, Math.min(A.x1 - 0.4, nx)); nz = Math.max(A.z0 + 0.4, Math.min(A.z1 - 0.4, nz)); }
+  return { x: nx, z: nz, ex };
+}
+export function onRoad(a, z) { const r = AREAS[a] && AREAS[a].road; return !!(r && z > r[0] && z < r[1]); }
 
 // ===== Helper =====
 export function rp(n) {
@@ -131,5 +190,4 @@ export function isUnlocked(k, lv, up) {
   if (it.need && !(up && up[it.need])) return false;
   return true;
 }
-export function atWarung(x) { return x > WARUNG.x0 - 0.5 && x < WARUNG.x1 + 0.5; }
-export function zoneOf(x) { for (const z of ZONES) if (x >= z.x0 && x < z.x1) return z.n; return ZONES[1].n; }
+export function atDoor(p) { return p.a === 'warung' && Math.hypot(p.x - DOOR.x, p.z - DOOR.z) < 2.2; }

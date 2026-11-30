@@ -1,7 +1,7 @@
 // ===== Simulasi host (otoritatif) — versi jalan kiri-kanan =====
 import {
   DAY_START, DAY_END, MPS, ITEMS, IKEYS, UPG, LVXP, MAXLV, CTYPES, NAMES, COUNTER, QUEUE, LANE_Z, METER,
-  HOUSES, PLACES, placeX, priceOf, capOf, isUnlocked, atWarung, rp, rpShort, BAG_CAP, HARI,
+  HOUSES, PLACES, placePos, near, priceOf, capOf, isUnlocked, atDoor, DOOR, AREAS, rp, rpShort, BAG_CAP, HARI,
 } from './data.js';
 
 const R = Math.random;
@@ -12,23 +12,23 @@ const itemsText = o => o.map(([k, q]) => `${lower(k)} ${q}`).join(', ');
 
 // ---------- Misi cerita ----------
 export const STORY = [
-  { ti: 'Warung Warisan', de: 'Warung Mbah Sarni udah lama tutup dan kotor. Tap kotoran di warung buat nyapu (4 kotoran).', key: 'dirt', g: 4, rw: 50000,
-    on: S => { for (let i = 0; i < 4; i++) S.dt.push({ id: S.nid++, x: -3 + i * 2, z: -1.6 + (i % 2) * 0.7, in: true }); } },
-  { ti: 'Buka Warung!', de: 'Tap barang yang disebut pembeli biar masuk kresek, terus tap kreseknya buat nyerahin. Layani 5 pembeli.', key: 'served', g: 5, rw: 50000 },
+  { ti: 'Warung Warisan', de: 'Warung Mbah Sarni udah lama tutup dan kotor. Masuk lewat pintu samping warung, terus tap kotorannya buat nyapu (4 kotoran).', key: 'dirt', g: 4, rw: 50000,
+    on: S => { for (let i = 0; i < 4; i++) S.dt.push({ id: S.nid++, x: -3 + i * 2, z: -4.8 + (i % 2) * 1.2, in: true }); } },
+  { ti: 'Buka Warung!', de: 'Tap barang yang dipesen pembeli, barangnya langsung diserahin. Kalau pesanannya lengkap, uangnya langsung masuk. Layani 5 pembeli.', key: 'served', g: 5, rw: 50000 },
   { ti: 'Stok Pertama', de: 'Tap Stok, pesen kardus. Kurir nganter pakai mobil bak, terus bongkar 2 kardus (tahan tombolnya).', key: 'boxes', g: 2, rw: 60000 },
-  { ti: 'Kenalan sama Bu RT', de: 'Tap Keluar Warung, jalan ke kiri sampai Rumah Bu RT, terus tap Sapa.', fn: S => [S.talk.rt ? 1 : 0, 1], rw: 50000, place: 'rt' },
+  { ti: 'Kenalan sama Bu RT', de: 'Keluar warung, jalan ke Rumah Bu RT (sebelah kiri warung), terus tap Sapa.', fn: S => [S.talk.rt ? 1 : 0, 1], rw: 50000, place: 'rt' },
   { ti: 'Makin Dikenal', de: 'Terus layani pembeli sampai warung naik ke Level 2.', fn: S => [Math.min(S.lv, 2), 2], rw: 75000 },
-  { ti: 'Titipan Bu RT', de: 'Bu RT nitip belanjaan. Terima di HP › Antar, masukin barangnya ke kresek, antar ke Rumah Bu RT.', key: 'deliv', g: 1, rw: 100000,
+  { ti: 'Titipan Bu RT', de: 'Bu RT nitip belanjaan. Di warung, tap barangnya biar masuk kresek, terus antar ke Rumah Bu RT.', key: 'deliv', g: 1, rw: 100000,
     on: S => spawnJob(S, 'rt', true) },
   { ti: 'Gerah Banget', de: 'Pembeli pada kepanasan. Beli Kipas angin di menu Upgrade.', fn: S => [S.up.kipas ? 1 : 0, 1], rw: 50000 },
   { ti: 'Awas Maling!', de: 'Ada maling yang ngincer warung. Tap "Tangkep" pas dia nyolong, atau kejar di jalan.', key: 'thief', g: 1, rw: 100000,
     on: S => { S.ev.thief = 5; } },
-  { ti: 'Cari Tambahan', de: 'Ambil satu kerja sampingan (panel kanan). Datang ke tempatnya pas jamnya, terus tahan tombol Kerja.', key: 'side', g: 1, rw: 60000 },
+  { ti: 'Cari Tambahan', de: 'Pilih satu kerja sampingan (panel kanan). Datang ke tempatnya pas jamnya, terus tahan tombol Kerja. Keluar lewat ujung map buat pindah daerah.', key: 'side', g: 1, rw: 60000 },
   { ti: 'Musim Hujan', de: 'Hujan deras, atap warung bocor! Tap tetesan air buat pasang ember (2 titik).', key: 'leaks', g: 2, rw: 80000,
     on: S => { S.rainT = Math.max(S.rainT, 150); S.ev.leak = 3; } },
-  { ti: 'Saingan Seberang', de: 'MegaMart buka di ujung jalan. Buktiin warung kalian masih juara: omzet Rp700rb dalam 1 hari.', fn: S => [Math.min(S.ds.rev, 700000), 700000], rw: 150000, money: true },
+  { ti: 'Saingan Seberang', de: 'MegaMart buka di Kota (ujung kanan jalan). Buktiin warung kalian masih juara: omzet Rp700rb dalam 1 hari.', fn: S => [Math.min(S.ds.rev, 700000), 700000], rw: 150000, money: true },
   { ti: 'Buku Hutang', de: 'Warga kadang minta ngutang. Kasih utang ke 1 orang (catatannya ada di Buku Hutang).', key: 'debt', g: 1, rw: 50000 },
-  { ti: 'Gelap Gulita', de: 'Listrik sering padam. Kalau mati lampu, keluar terus benerin di meteran kiri warung.', key: 'power', g: 1, rw: 80000,
+  { ti: 'Gelap Gulita', de: 'Listrik sering padam. Kalau mati lampu, keluar terus benerin di meteran sebelah kiri warung.', key: 'power', g: 1, rw: 80000,
     on: S => { S.ev.power = 6; } },
   { ti: 'Arisan Ibu-ibu', de: 'Terima pesanan borongan dari Bu RT, terus layani sampai beres.', key: 'bulk', g: 1, rw: 150000,
     on: S => { S.ev.offer = 8; } },
@@ -72,6 +72,7 @@ function genDaily(S) {
     () => ({ ty: 'kids', ti: 'Layani 4 anak sekolah', g: 4 }),
     () => ({ ty: 'ojol', ti: 'Layani 4 driver ojol', g: 4 }),
     () => ({ ty: 'side', ti: 'Selesaikan 1 kerja sampingan', g: 1 }),
+    () => ({ ty: 'grosir', ti: 'Borong 1 kardus di Pasar', g: 1 }),
   ];
   if (lv >= 3 || S.story.i > 5) pool.push(() => ({ ty: 'deliv', ti: 'Selesaikan 1 antaran', g: 1 }));
   if (S.day >= 2) pool.push(() => ({ ty: 'rats', ti: 'Usir 3 tikus', g: 3 }));
@@ -97,9 +98,9 @@ function dailyProg(S, m) {
 
 // ---------- State ----------
 function freshDay() {
-  return { served: 0, lost: 0, rev: 0, spent: 0, sold: {}, fast: 0, boxes: 0, deliv: 0, thief: 0, rats: 0, dirt: 0, leaks: 0, power: 0, kids: 0, ojol: 0, streak: 0, maxStreak: 0, side: 0, debt: 0, bulk: 0 };
+  return { served: 0, lost: 0, rev: 0, spent: 0, sold: {}, fast: 0, boxes: 0, deliv: 0, thief: 0, rats: 0, dirt: 0, leaks: 0, power: 0, kids: 0, ojol: 0, streak: 0, maxStreak: 0, side: 0, debt: 0, bulk: 0, grosir: 0 };
 }
-const TOT0 = () => ({ served: 0, lost: 0, rev: 0, dirt: 0, boxes: 0, deliv: 0, thief: 0, rats: 0, leaks: 0, power: 0, fast: 0, side: 0, debt: 0, bulk: 0 });
+const TOT0 = () => ({ served: 0, lost: 0, rev: 0, dirt: 0, boxes: 0, deliv: 0, thief: 0, rats: 0, leaks: 0, power: 0, fast: 0, side: 0, debt: 0, bulk: 0, grosir: 0 });
 export function newState(save) {
   const S = {
     nid: 1, day: 1, tm: DAY_START, ph: 'open', money: 150000, cel: 0, rating: 3.0, xp: 0, lv: 1,
@@ -138,7 +139,7 @@ function genSide(S) { return [...SIDE].sort(() => R() - 0.5).slice(0, 3).map(s =
 // ---------- Pemain ----------
 export function addPlayer(S, id, n, c) {
   const idx = Object.keys(S.pl).length;
-  S.pl[id] = { id, n: String(n || 'Pemain').slice(0, 12), c: c | 0, x: -1 + idx * 1.4, r: 1, m: 0, w: true, bag: [], en: 100 };
+  S.pl[id] = { id, n: String(n || 'Pemain').slice(0, 12), c: c | 0, a: 'warung', x: DOOR.x + 0.8 + idx * 0.9, z: DOOR.z + 1.6, r: 0, m: 0, w: false, bag: [], en: 100 };
   return S.pl[id];
 }
 export function removePlayer(S, id) {
@@ -147,18 +148,18 @@ export function removePlayer(S, id) {
   for (const k of p.bag) if (!ITEMS[k].digital) S.stock[k] = (S.stock[k] || 0) + 1;
   delete S.pl[id];
 }
-export function setPlayerPos(S, id, x, r, m) {
+export function setPlayerPos(S, id, a, x, z, r, m) {
   const p = S.pl[id];
-  if (!p || !isFinite(x)) return;
-  if (!p.w) p.x = clamp(x, -66, 66);
-  p.r = r > 0 ? 1 : -1; p.m = m && !p.w ? 1 : 0;
+  if (!p || !isFinite(x) || !isFinite(z) || !AREAS[a]) return;
+  if (!p.w) { const A = AREAS[a]; p.a = a; p.x = clamp(x, A.x0 - 1, A.x1 + 1); p.z = clamp(z, A.z0 - 1, A.z1 + 1); }
+  p.r = isFinite(r) ? r : 0; p.m = m && !p.w ? 1 : 0;
 }
 
 // ---------- Spawner ----------
 function spawnDirt(S, n, inside) {
   for (let i = 0; i < n; i++) {
-    if (inside) S.dt.push({ id: S.nid++, x: -3.5 + R() * 7, z: -1.9 + R() * 1.1, in: true });
-    else S.dt.push({ id: S.nid++, x: (R() < 0.5 ? -1 : 1) * (2.5 + R() * 4), z: LANE_Z + 0.3 + R() * 0.5, in: false });
+    if (inside) S.dt.push({ id: S.nid++, x: -3.8 + R() * 7.6, z: -5.3 + R() * 2.0, in: true });
+    else S.dt.push({ id: S.nid++, x: (R() < 0.5 ? -1 : 1) * (2 + R() * 8), z: 0.2 + R() * 3.8, in: false });
   }
 }
 function spawnJob(S, house, forced) {
@@ -169,8 +170,8 @@ function spawnJob(S, house, forced) {
   for (let i = 0; i < n; i++) { const k = ks[i % ks.length]; it[k] = (it[k] || 0) + 1; }
   const h = house || pick(Object.keys(HOUSES));
   let val = 0; for (const k in it) val += priceOf(k, S.price[k]) * it[k];
-  const rw = val + Math.round((8 + Math.abs(HOUSES[h].x) * 0.5) / 5) * 5000;
-  S.jobs.push({ id: S.nid++, h, it: Object.entries(it), rw, t: forced ? 9999 : 60, acc: false, forced: !!forced });
+  const rw = val + (HOUSES[h].a === 'warung' ? 10000 : 20000) + Math.round(Math.abs(HOUSES[h].x) / 4) * 1000;
+  S.jobs.push({ id: S.nid++, h, it: Object.entries(it), rw, t: forced ? 9999 : 60, acc: !!forced, forced: !!forced });
 }
 function genOrder(S, ty) {
   const T = CTYPES[ty];
@@ -212,7 +213,7 @@ function spawnCustomer(S, forceTy, ord, nm) {
   const T = CTYPES[ty];
   const side = R() < 0.5 ? -1 : 1;
   const c = {
-    id: S.nid++, ty, nm: nm || pick(NAMES[ty]), look: Math.floor(R() * 9999), x: side * (22 + R() * 6), z: LANE_Z, r: -side, m: 1,
+    id: S.nid++, ty, nm: nm || pick(NAMES[ty]), look: Math.floor(R() * 9999), x: side * (23 + R() * 4), z: LANE_Z + (R() - 0.5) * 0.8, r: -side, m: 1,
     st: 'walk', sl: -1, q: -1, path: [], ord: ord || genOrder(S, ty), rem: null, sp: T.sp * (0.9 + R() * 0.2),
     pat: 0, patMax: 0, swapped: false, paidPart: 0, ask: 0, bulk: ty === 'rt', say: '', sayT: 0,
   };
@@ -234,22 +235,23 @@ function leave(S, c, say) {
   if (c.st === 'leave') return;
   c.st = 'leave';
   const side = c.x < 0 ? -1 : 1;
-  c.path = [{ x: c.x, z: LANE_Z }, { x: side * 34, z: LANE_Z }];
+  c.path = [{ x: c.x + side * 0.6, z: LANE_Z }, { x: side * 25, z: LANE_Z }];
   c.sl = -1; c.q = -1; c.ask = 0;
   if (say) { c.say = say; c.sayT = 3; }
 }
 function spawnThief(S, emit) {
-  const st = IKEYS.filter(k => ITEMS[k].cat === 'camilan' && isUnlocked(k, S.lv, S.up) && S.stock[k] > 0);
-  if (!st.length) return;
+  let st = IKEYS.filter(k => ITEMS[k].cat === 'camilan' && isUnlocked(k, S.lv, S.up) && S.stock[k] > 0);
+  if (!st.length) st = IKEYS.filter(k => !ITEMS[k].digital && S.stock[k] > 0);
+  if (!st.length) st = ['ciki'];
   const s = R() < 0.5 ? -1 : 1;
-  S.th.push({ id: S.nid++, x: s * 30, z: LANE_Z, r: -s, m: 1, st: 'come', k: pick(st), s, t: 0, loot: 0, seen: false, path: [{ x: s * 3.0, z: LANE_Z }, { x: s * 3.0, z: 1.1 }] });
+  S.th.push({ id: S.nid++, x: s * 24, z: LANE_Z, r: -s, m: 1, st: 'come', k: pick(st), s, t: 0, loot: 0, seen: false, path: [{ x: s * 6.6, z: LANE_Z }, { x: s * 6.2, z: -0.3 }] });
   if (S.up.cctv) { S.th[S.th.length - 1].seen = true; emit({ f: 'toast', s: 'CCTV: ada maling mau ke warung!', k: 'bad' }); emit({ f: 'sfx', s: 'alarm' }); }
 }
 function spawnRats(S, emit) {
   const st = IKEYS.filter(k => !ITEMS[k].digital && isUnlocked(k, S.lv, S.up) && S.stock[k] > 0);
   if (!st.length) return;
   const n = 1 + Math.floor(R() * Math.min(3, S.day));
-  for (let i = 0; i < n; i++) S.rt.push({ id: S.nid++, k: pick(st), x: -3 + R() * 6, z: -2.3 + R() * 0.4, t: 6, life: 70, ang: R() * 6.28 });
+  for (let i = 0; i < n; i++) S.rt.push({ id: S.nid++, k: pick(st), x: -3 + R() * 6, z: -5.2 + R() * 1.6, t: 6, life: 70, ang: R() * 6.28 });
   emit({ f: 'toast', s: 'Ada tikus di warung! Tap tikusnya buat ngusir', k: 'bad' }); emit({ f: 'sfx', s: 'squeak' });
 }
 function cutPower(S, emit) {
@@ -257,14 +259,20 @@ function cutPower(S, emit) {
   S.power = false; S.powerT = 0; S.spoiled = false;
   emit({ f: 'toast', s: 'Mati lampu! Keluar, benerin di meteran kiri warung', k: 'bad' }); emit({ f: 'sfx', s: 'down' });
 }
-function spawnOffer(S, emit) {
+function spawnOffer(S, emit, force) {
   if (S.offer) return;
-  const unl = IKEYS.filter(k => isUnlocked(k, S.lv, S.up) && !ITEMS[k].digital && S.stock[k] >= 3);
-  if (unl.length < 2) return;
-  const ks = [...unl].sort(() => R() - 0.5).slice(0, 3);
-  const it = ks.map(k => [k, Math.min(S.stock[k] - 1, 2 + Math.floor(R() * 5))]).filter(([, q]) => q > 0);
+  let unl = IKEYS.filter(k => isUnlocked(k, S.lv, S.up) && !ITEMS[k].digital && S.stock[k] >= 3);
+  let it;
+  if (unl.length < 2) {
+    if (!force) return;
+    unl = IKEYS.filter(k => isUnlocked(k, S.lv, S.up) && !ITEMS[k].digital);
+    it = [...unl].sort(() => R() - 0.5).slice(0, 2).map(k => [k, 3]);
+  } else {
+    const ks = [...unl].sort(() => R() - 0.5).slice(0, 3);
+    it = ks.map(k => [k, Math.min(S.stock[k] - 1, 2 + Math.floor(R() * 5))]).filter(([, q]) => q > 0);
+  }
   let total = 0; for (const [k, q] of it) total += priceOf(k, S.price[k]) * q;
-  S.offer = { id: S.nid++, n: 'Bu RT Yati', it, total, t: 45, why: pick(['buat arisan ibu-ibu nanti sore', 'buat pengajian di masjid', 'buat syukuran cucu', 'buat kerja bakti RT']) };
+  S.offer = { id: S.nid++, n: 'Bu RT Yati', it, total, t: 60, why: pick(['buat arisan ibu-ibu nanti sore', 'buat pengajian di masjid', 'buat syukuran cucu', 'buat kerja bakti RT']) };
   emit({ f: 'offer' }); emit({ f: 'sfx', s: 'ping' });
 }
 
@@ -405,11 +413,20 @@ export function step(S, dt, emit) {
     if (S.rainT > 0) {
       ev.leak -= dt;
       if (ev.leak <= 0 && S.lk.length < 3 && (S.story.i >= 9 || S.day >= 3)) {
-        S.lk.push({ id: S.nid++, x: -3.5 + R() * 7, z: -1.9 + R() * 0.9, b: false, t: 30 });
+        S.lk.push({ id: S.nid++, x: -3.6 + R() * 7.2, z: -5.2 + R() * 1.8, b: false, t: 30 });
         emit({ f: 'toast', s: 'Atap bocor! Tap tetesannya buat pasang ember', k: 'warn' }); emit({ f: 'sfx', s: 'drip' });
         ev.leak = 20 + R() * 18;
       }
     }
+  }
+  // misi jangan sampai macet
+  if (open) {
+    const key = (STORY[S.story.i] || {}).key, ev = S.ev;
+    if (key === 'leaks' && S.rainT <= 0) { S.rainT = 120; ev.leak = Math.min(ev.leak, 4); emit({ f: 'toast', s: 'Hujan turun! Siap-siap atap bocor', k: 'warn' }); }
+    if (key === 'thief' && !S.th.length && ev.thief > 25) ev.thief = 25;
+    if (key === 'power' && S.power && ev.power > 25) ev.power = 25;
+    if (key === 'bulk' && !S.offer && ev.offer > 20) ev.offer = 20;
+    if (key === 'bulk' && !S.offer && ev.offer <= 0.2) spawnOffer(S, emit, true);
   }
   if (S.offer) { S.offer.t -= dt; if (S.offer.t <= 0) { S.offer = null; emit({ f: 'offerGone' }); } }
 
@@ -422,7 +439,7 @@ export function step(S, dt, emit) {
     if (c.st === 'queue') {
       c.pat -= dt * 0.35 * drain;
       const fs = COUNTER.findIndex((_, i) => !S.cu.some(x => x.sl === i && x.st !== 'leave'));
-      if (fs >= 0) { c.q = -1; c.sl = fs; c.st = 'walk'; c.path = [{ x: COUNTER[fs].x, z: LANE_Z }, COUNTER[fs]]; }
+      if (fs >= 0) { c.q = -1; c.sl = fs; c.st = 'walk'; c.path = [{ x: COUNTER[fs].x, z: 0.6 }, COUNTER[fs]]; }
     } else if (c.st === 'slot' && !c.ask) {
       c.pat -= dt * drain * (anyInside ? 1 : 1.25);
       if (c.ty === 'rewel' && !c.swapped && c.pat < c.patMax * 0.6) {
@@ -467,25 +484,25 @@ export function step(S, dt, emit) {
     const sp = t.st === 'run' ? (S.up.cctv ? 3.0 : 3.6) : (S.up.cctv ? 2.0 : 2.4);
     if (t.st === 'come') {
       const done = walk(t, dt, sp);
-      if (!t.seen && Math.abs(t.x) < 10) { t.seen = true; emit({ f: 'toast', s: 'Ada maling deketin warung! Tap "Tangkep" atau kejar', k: 'bad' }); emit({ f: 'sfx', s: 'alarm' }); }
-      if (done) { t.st = 'steal'; t.t = 3.4; }
+      if (!t.seen && Math.abs(t.x) < 15) { t.seen = true; emit({ f: 'toast', s: 'Ada maling deketin warung! Tap "Tangkep" atau kejar', k: 'bad' }); emit({ f: 'sfx', s: 'alarm' }); }
+      if (done) { t.st = 'steal'; t.t = 3.6; }
     } else if (t.st === 'steal') {
       t.t -= dt; t.m = 0;
       if (t.t <= 0) {
         t.loot = Math.min(3, S.stock[t.k]); S.stock[t.k] -= t.loot;
-        t.st = 'run'; t.path = [{ x: t.x, z: LANE_Z }, { x: t.s * 70, z: LANE_Z }];
+        t.st = 'run'; t.path = [{ x: t.x, z: LANE_Z }, { x: t.s * 30, z: LANE_Z }];
         emit({ f: 'float', s: `Maling ngambil ${ITEMS[t.k].i}×${t.loot}! Kejar!`, x: t.x, z: t.z, c: '#ff6b5b' });
       }
     } else if (t.st === 'run') {
-      if (walk(t, dt, sp) || Math.abs(t.x) > 64) { t.gone = true; S.rating = clamp(S.rating - 0.1, 1, 5); emit({ f: 'toast', s: 'Malingnya kabur…', k: 'bad' }); }
+      if (walk(t, dt, sp) || Math.abs(t.x) > 23.5) { t.gone = true; S.rating = clamp(S.rating - 0.1, 1, 5); emit({ f: 'toast', s: 'Malingnya kabur…', k: 'bad' }); }
     }
-    for (const id in S.pl) { const p = S.pl[id]; if (!t.gone && !p.w && Math.abs(p.x - t.x) < 1.1) catchThief(S, t, p, emit); }
+    for (const id in S.pl) { const p = S.pl[id]; if (!t.gone && !p.w && p.a === 'warung' && Math.hypot(p.x - t.x, p.z - t.z) < 1.2) catchThief(S, t, p, emit); }
   }
   S.th = S.th.filter(t => !t.gone);
 
   for (const r of S.rt) {
     r.ang += (R() - 0.5) * dt * 6;
-    r.x = clamp(r.x + Math.sin(r.ang) * dt * 1.2, -3.8, 3.8); r.z = clamp(r.z + Math.cos(r.ang) * dt * 0.4, -2.4, -1.6);
+    r.x = clamp(r.x + Math.sin(r.ang) * dt * 1.2, -4, 4); r.z = clamp(r.z + Math.cos(r.ang) * dt * 0.6, -5.4, -3.3);
     r.t -= dt; r.life -= dt;
     if (r.t <= 0) { r.t = 6; if (S.stock[r.k] > 0) { S.stock[r.k]--; emit({ f: 'float', s: `Tikus makan ${ITEMS[r.k].i}`, x: r.x, z: r.z, c: '#ffb36b' }); } }
     if (r.life <= 0) r.gone = true;
@@ -586,8 +603,20 @@ export function act(S, pid, msg, emit) {
   const p = S.pl[pid];
   if (!p) return;
   const a = msg.a;
-  if (a === 'enter') { if (atWarung(p.x)) p.w = true; return; }
-  if (a === 'exit') { if (p.w) { p.w = false; p.x = clamp(p.x, -2, 2); } return; }
+  if (a === 'enter') { if (atDoor(p)) { p.w = true; p.m = 0; } return; }
+  if (a === 'exit') { if (p.w) { p.w = false; p.a = 'warung'; p.x = DOOR.x + 0.3; p.z = DOOR.z + 1.2; } return; }
+  if (a === 'hit') { p.en = Math.max(0, p.en - 12); emit({ f: 'toast', s: `${p.n} keserempet angkot! Energi -12%`, k: 'bad' }); emit({ f: 'sfx', s: 'bad' }); return; }
+  if (a === 'grosir') {
+    const k = msg.k, it = ITEMS[k];
+    if (!it || it.digital || !isUnlocked(k, S.lv, S.up) || !near(p, PLACES.grosir, 4)) return;
+    const cost = Math.round(it.c * it.box * 0.85 / 100) * 100;
+    if (S.money < cost) return emit({ f: 'toast', s: 'Uangnya nggak cukup', k: 'bad', to: pid });
+    if (S.bx.length >= 12) return emit({ f: 'toast', s: 'Kardus di warung udah numpuk, bongkar dulu', k: 'warn', to: pid });
+    S.money -= cost; S.ds.spent += cost; S.bx.push({ id: S.nid++, k }); S.tot.grosir = (S.tot.grosir || 0) + 1; S.ds.grosir = (S.ds.grosir || 0) + 1;
+    emit({ f: 'toast', s: `${p.n} borong ${it.n} di grosir (${rp(cost)}). Kardusnya dianter becak ke warung`, k: 'ok' }); emit({ f: 'sfx', s: 'coin' });
+    checkMissions(S, emit);
+    return;
+  }
   if (a === 'use') return use(S, p, String(msg.id || ''), emit);
   if (a === 'give') {
     if (!p.w || !p.bag.length) return;
@@ -656,16 +685,47 @@ export function act(S, pid, msg, emit) {
   if (a === 'next') { if (S.ph === 'sum') startDay(S, emit); return; }
 }
 
+function handTo(S, p, c, k, emit) {
+  const e = c.rem.find(q => q[0] === k && q[1] > 0);
+  e[1]--; c.paidPart += priceOf(k, S.price[k]);
+  c.rem = c.rem.filter(q => q[1] > 0);
+  p.en = Math.max(0, p.en - 0.4);
+  emit({ f: 'sfx', s: 'bag' });
+  if (c.rem.length) return;
+  if (!c.bulk && S.day >= 2 && c.paidPart >= 8000 && R() < 0.08) {
+    c.ask = c.paidPart; c.askT = 25;
+    c.line = `Aduh, dompetnya ketinggalan… Boleh ngutang dulu ${rp(c.ask)}? Besok dibayar deh.`;
+    emit({ f: 'sfx', s: 'ping' });
+    return;
+  }
+  payCustomer(S, c, emit);
+  checkMissions(S, emit);
+}
 function use(S, p, id, emit) {
   const [ty, rest] = id.split(':');
-  const nearX = (x, r) => !p.w && Math.abs(p.x - x) < r;
+  const nearP = (pos, r) => !p.w && near(p, pos, r);
   if (ty === 'sh') {
     const k = rest, it = ITEMS[k];
     if (!it || !p.w || !isUnlocked(k, S.lv, S.up)) return;
     if (p.bag.length >= BAG_CAP) return emit({ f: 'toast', s: 'Kreseknya udah penuh', k: 'warn', to: p.id });
     if (!it.digital) { if (S.stock[k] <= 0) return; S.stock[k]--; }
+    // langsung diserahin ke pembeli yang pesen barang ini (yang paling nggak sabar duluan)
+    let best = null;
+    for (const c of S.cu) {
+      if (c.st !== 'slot' || c.ask) continue;
+      const e = c.rem.find(q => q[0] === k && q[1] > 0);
+      if (e && (!best || c.pat / c.patMax < best.pat / best.patMax)) best = c;
+    }
+    if (best) return handTo(S, p, best, k, emit);
     p.bag.push(k);
     emit({ f: 'sfx', s: 'pick', to: p.id });
+    if (S.cu.some(c => c.st === 'slot')) emit({ f: 'toast', s: `${it.n} nggak ada yang pesen, masuk kresek dulu`, k: 'warn', to: p.id });
+    return;
+  }
+  if (ty === 'hm') {
+    if (!nearP(PLACES.home, 3.2)) return;
+    p.en = 100;
+    emit({ f: 'toast', s: `${p.n} tidur siang bentar. Energi penuh lagi!`, k: 'ok' }); emit({ f: 'sfx', s: 'up' }); emit({ f: 'save' });
     return;
   }
   if (ty === 'cu') {
@@ -703,7 +763,7 @@ function use(S, p, id, emit) {
     const i = S.dt.findIndex(b => b.id === +rest);
     if (i < 0) return;
     const d = S.dt[i];
-    if (d.in ? !p.w : !(p.w || nearX(d.x, 2.5))) return;
+    if (d.in ? !p.w : !(p.w || nearP({ a: 'warung', x: d.x, z: d.z }, 1.8))) return;
     S.dt.splice(i, 1); S.tot.dirt++; S.ds.dirt++; p.en = Math.max(0, p.en - 1);
     S.rating = clamp(S.rating + 0.01, 1, 5);
     emit({ f: 'sfx', s: 'sweep' });
@@ -712,21 +772,21 @@ function use(S, p, id, emit) {
   }
   if (ty === 'lk') { const l = S.lk.find(b => b.id === +rest); if (!l || l.b || !p.w) return; l.b = true; S.tot.leaks++; S.ds.leaks++; emit({ f: 'float', s: 'Ember kepasang', x: l.x, z: l.z, c: '#8fd0ff' }); emit({ f: 'sfx', s: 'pick' }); checkMissions(S, emit); return; }
   if (ty === 'rt') { const r = S.rt.find(b => b.id === +rest); if (!r || !p.w) return; r.gone = true; S.rt = S.rt.filter(x => !x.gone); S.tot.rats++; S.ds.rats++; emit({ f: 'float', s: 'Hush!', x: r.x, z: r.z, c: '#ffffff' }); emit({ f: 'sfx', s: 'squeak' }); checkMissions(S, emit); return; }
-  if (ty === 'th') { const t = S.th.find(b => b.id === +rest); if (!t || t.gone) return; if ((p.w && t.st === 'steal') || nearX(t.x, 1.8)) { catchThief(S, t, p, emit); S.th = S.th.filter(x => !x.gone); checkMissions(S, emit); } return; }
-  if (ty === 'pw') { if (S.power || !nearX(METER.x, 2)) return; S.power = true; S.tot.power++; S.ds.power++; emit({ f: 'toast', s: `${p.n} benerin listrik. Terang lagi!`, k: 'ok' }); emit({ f: 'sfx', s: 'up' }); checkMissions(S, emit); return; }
+  if (ty === 'th') { const t = S.th.find(b => b.id === +rest); if (!t || t.gone) return; if ((p.w && t.st === 'steal') || nearP({ a: 'warung', x: t.x, z: t.z }, 2)) { catchThief(S, t, p, emit); S.th = S.th.filter(x => !x.gone); checkMissions(S, emit); } return; }
+  if (ty === 'pw') { if (S.power || !nearP(METER, 2.4)) return; S.power = true; S.tot.power++; S.ds.power++; emit({ f: 'toast', s: `${p.n} benerin listrik. Terang lagi!`, k: 'ok' }); emit({ f: 'sfx', s: 'up' }); checkMissions(S, emit); return; }
   if (ty === 'hs') {
     const j = S.jobs.find(x => x.id === +rest);
-    if (!j || !j.acc || !nearX(HOUSES[j.h].x, 3.5)) return;
+    if (!j || !j.acc || !nearP(placePos(j.h), 3.5)) return;
     let given = 0;
     for (const e of j.it) while (e[1] > 0) { const i = p.bag.indexOf(e[0]); if (i < 0) break; p.bag.splice(i, 1); e[1]--; given++; }
     if (!given) return;
     j.it = j.it.filter(e => e[1] > 0);
-    const hx = HOUSES[j.h].x;
-    if (j.it.length) { emit({ f: 'float', s: 'Masih kurang: ' + j.it.map(([k, q]) => ITEMS[k].i + '×' + q).join(' '), x: hx, z: LANE_Z, c: '#ffcf3a' }); emit({ f: 'sfx', s: 'pick' }); return; }
+    const hx = HOUSES[j.h].x, hz = -3.5;
+    if (j.it.length) { emit({ f: 'float', s: 'Masih kurang: ' + j.it.map(([k, q]) => ITEMS[k].i + '×' + q).join(' '), x: hx, z: hz, a: HOUSES[j.h].a, c: '#ffcf3a' }); emit({ f: 'sfx', s: 'pick' }); return; }
     j.gone = true; S.jobs = S.jobs.filter(x => !x.gone);
     S.money += j.rw; S.ds.rev += j.rw; S.tot.rev += j.rw; S.tot.deliv++; S.ds.deliv++; S.xp += 30; p.en = Math.max(0, p.en - 4);
     S.rating = clamp(S.rating + 0.05, 1, 5);
-    emit({ f: 'float', s: `Makasih! +${rp(j.rw)}`, x: hx, z: LANE_Z, c: '#7dff9a' });
+    emit({ f: 'float', s: `Makasih! +${rp(j.rw)}`, x: hx, z: hz, a: HOUSES[j.h].a, c: '#7dff9a' });
     emit({ f: 'toast', s: `${p.n} selesai antar ke ${HOUSES[j.h].n}`, k: 'ok' }); emit({ f: 'sfx', s: 'coin' });
     checkMissions(S, emit);
     return;
@@ -734,16 +794,16 @@ function use(S, p, id, emit) {
   if (ty === 'sj') {
     const s = S.side.find(x => x.id === +rest);
     const h = S.tm / 60;
-    if (!s || s.done || !nearX(placeX(s.loc), 3.5) || h < s.from || h > s.to) return;
+    if (!s || s.done || !nearP(placePos(s.loc), 4) || h < s.from || h > s.to) return;
     s.done = p.n; S.money += s.pay; S.tot.side++; S.ds.side++; S.xp += 20; p.en = Math.max(0, p.en - 18);
-    emit({ f: 'float', s: `+${rp(s.pay)}`, x: p.x, z: LANE_Z, c: '#7dff9a' });
+    emit({ f: 'float', s: `+${rp(s.pay)}`, x: p.x, z: p.z, a: p.a, c: '#7dff9a' });
     emit({ f: 'toast', s: `${p.n} beres: ${s.ti}`, k: 'ok' }); emit({ f: 'sfx', s: 'coin' });
     checkMissions(S, emit);
     return;
   }
   if (ty === 'tk') {
     const k = rest;
-    if (!TALKS[k] || !nearX(placeX(k), 3.5)) return;
+    if (!TALKS[k] || !nearP(placePos(k), 3.6)) return;
     S.talk[k] = 1;
     emit({ f: 'dlg', l: TALKS[k], to: p.id });
     checkMissions(S, emit);
@@ -760,7 +820,7 @@ export function makeView(S) {
     t: 'snap', day: S.day, tm: S.tm, ph: S.ph, money: S.money, cel: S.cel, rating: r2(S.rating), xp: S.xp, lv: S.lv,
     power: S.power, rain: S.rainT > 0, promo: S.promo, won: S.won,
     stock: S.stock, price: S.price, up: S.up, orders: S.orders.map(o => [o.k, Math.max(0, Math.ceil(o.eta))]),
-    pl: Object.values(S.pl).map(p => ({ id: p.id, n: p.n, c: p.c, x: r2(p.x), r: p.r, m: p.m, w: p.w, bag: p.bag, en: Math.round(p.en) })),
+    pl: Object.values(S.pl).map(p => ({ id: p.id, n: p.n, c: p.c, a: p.a, x: r2(p.x), z: r2(p.z), r: r2(p.r), m: p.m, w: p.w, bag: p.bag, en: Math.round(p.en) })),
     cu: S.cu.map(c => ({ id: c.id, ty: c.ty, nm: c.nm, lk: c.look, x: r2(c.x), z: r2(c.z), r: c.r, m: c.m, st: c.st, sl: c.sl, or: c.rem, ord: c.ord, p: r2(Math.max(0, c.pat / c.patMax)), line: c.line, ask: c.ask, bulk: c.bulk, say: c.sayT > 0 ? c.say : '' })),
     bx: S.bx.map(b => ({ id: b.id, k: b.k })),
     dt: S.dt.map(b => ({ id: b.id, x: r2(b.x), z: r2(b.z), in: b.in })),

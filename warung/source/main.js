@@ -1,5 +1,5 @@
 // ===== Warung Kompak: boot, input, loop, jaringan =====
-import { WALK, atWarung, rp, rpShort } from './data.js';
+import { rp, rpShort, AREAS, DOOR, PLACES, near, moveIn, spawnFrom, onRoad } from './data.js';
 import { newState, step, act, makeView, addPlayer, removePlayer, setPlayerPos, saveData, STORY } from './sim.js';
 import { streetTarget } from './rules.js';
 import { hostRoom, joinRoom, cleanCode } from './net.js';
@@ -18,14 +18,14 @@ const LOCAL = url.searchParams.has('local');
 const touch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 
 let role = null, S = null, view = null, myId = null, net = null, code = '-----', online = false, slot = 1;
-const me = { x: 0, r: 1, m: 0 };
+const me = { a: 'warung', x: DOOR.x + 0.8, z: DOOR.z + 1.6, r: 0, m: 0 };
 let inGame = false, lastSnap = 0, lastPos = 0, lastSave = 0, joinWait = null;
 const fxQ = [];
 
 const world = createWorld($('c'));
 const ui = createUI({
   world, view: () => view, myId: () => myId, role: () => role, code: () => code, online: () => online, slot: () => slot,
-  muted: isMuted, act: doAct, tap: () => sfx('tap'), tapPick: () => sfx('pick'), sweep: () => sfx('sweep'),
+  muted: isMuted, act: doAct, nearGrosir: () => near(me, PLACES.grosir, 4.5), tap: () => sfx('tap'), tapPick: () => sfx('pick'), sweep: () => sfx('sweep'),
   copyInvite(btn) { copyText(inviteLink()).then(ok => { btn.textContent = ok ? 'Link kesalin ✓' : inviteLink(); }); },
   saveNow() { saveSlot(); }, exportSave,
   toggleMute() { setMuted(!isMuted()); store.set('wk_mute', isMuted() ? '1' : '0'); }, quit: quitToMenu,
@@ -100,7 +100,7 @@ function beginHost() {
   role = 'host'; myId = 'host';
   S = newState(pendingSave);
   const p = addPlayer(S, myId, myName(), myColor);
-  me.x = p.x;
+  me.a = p.a; me.x = p.x; me.z = p.z;
   enterGame();
   if (online) ui.toast(`Room ${code} siap. Buka menu ☰ › Room buat ngajak temen`, 'ok');
   if (!pendingSave) setTimeout(() => ui.dialog([['Mbah Sarni', 'Nak, warung ini Mbah titipin ke kalian ya. Rawat baik-baik, layani warga dengan ramah.'], ['Mbah Sarni', 'Katanya MegaMart mau buka di ujung jalan… Mbah percaya warung kita nggak bakal kalah.']]), 600);
@@ -150,10 +150,10 @@ function onGuestData(cid, m) {
     const used = Object.values(S.pl).map(p => p.c);
     if (used.includes(c)) c = [0, 1, 2, 3, 4, 5].find(i => !used.includes(i)) ?? c;
     const p = addPlayer(S, cid, String(m.n || 'Temen'), c);
-    net.send(cid, { t: 'welcome', id: cid, x: p.x });
+    net.send(cid, { t: 'welcome', id: cid, a: p.a, x: p.x, z: p.z });
     net.send(cid, makeView(S));
     emit({ f: 'toast', s: `${p.n} gabung ke warung!`, k: 'ok' }); emit({ f: 'sfx', s: 'bell' });
-  } else if (m.t === 'pos') setPlayerPos(S, cid, +m.x, +m.r, m.m);
+  } else if (m.t === 'pos') setPlayerPos(S, cid, String(m.a), +m.x, +m.z, +m.r, m.m);
   else if (m.t === 'act') act(S, cid, m, emit);
 }
 function onGuestLeave(cid) { if (!S || !S.pl[cid]) return; const n = S.pl[cid].n; removePlayer(S, cid); emit({ f: 'toast', s: `${n} keluar dari room`, k: 'warn' }); }
@@ -181,7 +181,7 @@ function handleFx(fx) {
 // ---------- Guest ----------
 function onHostData(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'welcome') { myId = m.id; me.x = m.x; if (joinWait) joinWait.res(); }
+  if (m.t === 'welcome') { myId = m.id; me.a = m.a || 'warung'; me.x = +m.x; me.z = +m.z; if (joinWait) joinWait.res(); }
   else if (m.t === 'snap') view = m;
   else if (m.t === 'fx') for (const fx of m.l || []) handleFx(fx);
   else if (m.t === 'full') { if (joinWait) joinWait.rej(new Error('full')); }
@@ -189,7 +189,7 @@ function onHostData(m) {
 }
 function onHostClose() { if (!inGame) return; ui.showInfo('Koneksi putus', 'Host keluar atau sinyal lagi jelek. Progress tetap kesimpen di HP host.', 'Balik ke menu', quitToMenu); }
 function doAct(m) {
-  if (m.a === 'exit') { const p = view && view.pl.find(x => x.id === myId); if (p) me.x = Math.max(-2, Math.min(2, p.x)); }
+  if (m.a === 'exit') { me.a = 'warung'; me.x = DOOR.x + 0.3; me.z = DOOR.z + 1.2; me.r = 0; }
   if (role === 'host') act(S, myId, m, emit); else if (net) net.send({ t: 'act', ...m });
 }
 
@@ -203,12 +203,12 @@ addEventListener('keydown', e => {
   if (k === 'e' || k === ' ' || k === 'enter') { if (!keys.has('act')) actPress(); keys.add('act'); return; }
   if (k === 'h' || k === 'tab') { e.preventDefault(); ui.phoneOpen() ? ui.closePhone() : ui.openPhone(); return; }
   if (k === 'escape') { ui.closePhone(); return; }
-  if (k === 'q' && inside()) { doAct({ a: 'exit' }); return; }
+  if ((k === 'q' || k === 'escape') && inside()) { doAct({ a: 'exit' }); return; }
   keys.add(k);
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === 'e' || k === ' ' || k === 'enter') { keys.delete('act'); actRelease(); } keys.delete(k); });
 addEventListener('blur', () => { keys.clear(); joy.on = false; actHeld = false; boxHeld = false; });
-const joy = { on: false, id: null, ox: 0, oy: 0, x: 0 };
+const joy = { on: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
 const joyEl = $('joy'), knob = $('knob');
 addEventListener('pointerdown', e => {
   unlockAudio();
@@ -216,17 +216,17 @@ addEventListener('pointerdown', e => {
   if (e.target.closest('button,.sheet,.ov,.panel,.dlg,input,textarea,.lb')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   if (touch && e.clientX > innerWidth * 0.62) return;
-  joy.on = true; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = 0;
+  joy.on = true; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = 0; joy.y = 0;
   joyEl.hidden = false; joyEl.style.left = e.clientX + 'px'; joyEl.style.top = e.clientY + 'px'; knob.style.transform = '';
   $('joyHint').hidden = true;
 });
 addEventListener('pointermove', e => {
   if (!joy.on || e.pointerId !== joy.id) return;
-  let dx = e.clientX - joy.ox; const R = 50;
-  dx = Math.max(-R, Math.min(R, dx));
-  joy.x = dx / R; knob.style.transform = `translateX(${dx}px)`;
+  let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const R = 52;
+  const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+  joy.x = dx / R; joy.y = dy / R; knob.style.transform = `translate(${dx}px,${dy}px)`;
 });
-const joyEnd = e => { if (joy.on && e.pointerId === joy.id) { joy.on = false; joy.x = 0; joyEl.hidden = true; } };
+const joyEnd = e => { if (joy.on && e.pointerId === joy.id) { joy.on = false; joy.x = 0; joy.y = 0; joyEl.hidden = true; } };
 addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd);
 document.addEventListener('gesturestart', e => e.preventDefault());
 let actHeld = false, holdT = 0, holdId = null, target = null, boxHeld = false, boxT = 0;
@@ -241,11 +241,24 @@ function inside() { const p = view && view.pl.find(x => x.id === myId); return !
 function actPress() {
   actHeld = true; holdT = 0;
   if (inside()) return;
-  if (target && target.ok && !target.hold) { if (target.id === 'enter') { doAct({ a: 'enter' }); sfx('tap'); } else doAct({ a: 'use', id: target.id }); actHeld = false; }
+  if (target && target.ok && !target.hold) { if (target.id === 'enter') { doAct({ a: 'enter' }); sfx('tap'); } else if (target.ui) { ui.openPhone(target.ui); sfx('tap'); } else doAct({ a: 'use', id: target.id }); actHeld = false; }
   else if (target && !target.ok) sfx('tap');
   holdId = target ? target.id : null;
 }
 function actRelease() { actHeld = false; holdT = 0; }
+
+// ---------- Pindah daerah ----------
+let fading = false, hitCd = 0;
+function goArea(to) {
+  if (fading) return;
+  fading = true; const from = me.a;
+  const f = $('fade'); f.classList.add('on');
+  setTimeout(() => {
+    const p = spawnFrom(to, from); me.a = to; me.x = p.x; me.z = p.z; me.m = 0;
+    ui.areaBanner(AREAS[to].n);
+    setTimeout(() => { f.classList.remove('on'); fading = false; }, 120);
+  }, 220);
+}
 
 // ---------- Loop ----------
 let last = performance.now(), fpsN = 0, fpsT = 0;
@@ -259,33 +272,42 @@ function frame(now) {
   if (!inGame || (!view && role === 'guest')) { world.update(null, { dt, t, menu: true }); if (!inGame) return; }
   const myP = view && view.pl.find(p => p.id === myId);
   const ins = !!(myP && myP.w);
-  // gerak kiri-kanan
-  let ix = 0;
-  if (!ins && !ui.phoneOpen() && !ui.modalOpen()) {
+  // gerak bebas ke segala arah
+  let ix = 0, iz = 0;
+  if (!ins && !ui.phoneOpen() && !ui.modalOpen() && !fading) {
     if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
     if (keys.has('d') || keys.has('arrowright')) ix += 1;
-    if (joy.on) ix += joy.x;
+    if (keys.has('w') || keys.has('arrowup')) iz -= 1;
+    if (keys.has('s') || keys.has('arrowdown')) iz += 1;
+    if (joy.on) { ix += joy.x; iz += joy.y; }
   }
-  ix = Math.max(-1, Math.min(1, ix));
-  if (Math.abs(ix) > 0.12 && !ins) {
-    let sp = 4.4;
-    if (view && view.up.sepeda) sp *= 1.4;
+  const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
+  if (il > 0.15 && !ins) {
+    let sp = 4.8;
+    if (view && view.up.sepeda) sp *= 1.35;
     if (myP && myP.en < 15) sp *= 0.6;
-    me.x = Math.max(WALK.x0, Math.min(WALK.x1, me.x + ix * sp * rdt));
-    me.r = ix > 0 ? 1 : -1; me.m = 1;
+    const r = moveIn(me.a, me.x, me.z, ix * sp * rdt, iz * sp * rdt);
+    me.x = r.x; me.z = r.z; me.r = Math.atan2(ix, iz); me.m = 1;
+    if (r.ex) goArea(r.ex.to);
   } else me.m = 0;
-  if (ins && myP) me.x = myP.x;
+  if (ins) me.a = 'warung';
+  // ketabrak kendaraan di jalan raya
+  if (!ins && onRoad(me.a, me.z) && now > hitCd && world.carHit(me.a, me.x, me.z)) {
+    hitCd = now + 1500;
+    const rd = AREAS[me.a].road; me.z = me.z - rd[0] < rd[1] - me.z ? rd[0] - 0.7 : rd[1] + 0.7;
+    doAct({ a: 'hit' }); ui.shake();
+  }
 
   if (role === 'host') {
-    setPlayerPos(S, myId, me.x, me.r, me.m);
+    setPlayerPos(S, myId, me.a, me.x, me.z, me.r, me.m);
     let rem = rdt; while (rem > 1e-4) { const s = Math.min(0.05, rem); step(S, s, emit); rem -= s; }
     view = makeView(S);
     if (net && now - lastSnap > 100 && net.count() > 0) { lastSnap = now; net.broadcast(view); }
     if (now - lastSave > 60000) saveSlot();
-  } else if (net && now - lastPos > 66) { lastPos = now; net.send({ t: 'pos', x: Math.round(me.x * 100) / 100, r: me.r, m: me.m }); }
+  } else if (net && now - lastPos > 66) { lastPos = now; net.send({ t: 'pos', a: me.a, x: Math.round(me.x * 100) / 100, z: Math.round(me.z * 100) / 100, r: Math.round(me.r * 100) / 100, m: me.m }); }
   if (!view) return;
 
-  target = ins ? null : streetTarget(view, { x: me.x, bag: myP ? myP.bag : [] });
+  target = ins ? null : streetTarget(view, { a: me.a, x: me.x, z: me.z, bag: myP ? myP.bag : [] });
   let holdP = 0;
   const slow = myP && myP.en < 15 ? 1.5 : 1;
   if (actHeld && target && target.ok && target.hold && !ins) {
@@ -326,5 +348,5 @@ if (jp.length === 5) {
   bj.onclick = () => { unlockAudio(); sfx('tap'); myName(); startGuest(jp); };
   status('Kamu diundang ke room ' + jp + '. Isi nama, terus tap Gabung!', true);
 }
-if (LOCAL) window.__wk = { me, S: () => S, view: () => view, doAct, target: () => target, world };
+if (LOCAL) window.__wk = { me, S: () => S, view: () => view, doAct, target: () => target, world, goArea, keys, ui };
 requestAnimationFrame(frame);

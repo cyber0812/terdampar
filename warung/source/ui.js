@@ -1,5 +1,5 @@
 // ===== UI: HUD, panel warung, kresek, dialog, HP, modal =====
-import { ITEMS, IKEYS, TIERS, UPG, LVXP, MAXLV, HOUSES, PLACES, METER, LANE_Z, ZONES, HARI, CATS, rp, rpShort, clock, priceOf, capOf, isUnlocked, placeName, BAG_CAP } from './data.js';
+import { ITEMS, IKEYS, TIERS, UPG, LVXP, MAXLV, HOUSES, PLACES, METER, AREAS, DOOR, HARI, CATS, rp, rpShort, clock, priceOf, capOf, isUnlocked, placeName, placePos, near, BAG_CAP } from './data.js';
 import { PCOLORS } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -12,7 +12,7 @@ export function createUI(ctx) {
   const pool = new Map();
   const floats = [];
   let phoneTab = 'belanja', phoneOpen = false, lastPhoneRender = 0;
-  let modalKind = null, sumShownDay = -1, offerShown = 0, misMin = matchMedia('(max-width:760px)').matches, sideMin = misMin;
+  let modalKind = null, sumShownDay = -1, offerShown = 0, misMin = matchMedia('(max-width:760px), (max-height:520px)').matches, sideMin = misMin;
   const dlgQ = [];
   const seenTips = new Set(JSON.parse(localStorage.getItem('wk_tips') || '[]'));
 
@@ -30,8 +30,7 @@ export function createUI(ctx) {
     let sx = p.x, sy = p.y;
     if (edge) {
       const m = 50, W = innerWidth, H = innerHeight;
-      if (!p.vis) { sx = W - sx; sy = H / 2; }
-      sx = Math.max(m + 40, Math.min(W - m - 40, sx)); sy = Math.max(110, Math.min(H - 140, sy));
+      sx = Math.max(m + 30, Math.min(W - m - 30, sx)); sy = Math.max(120, Math.min(H - 120, sy));
     } else if (!p.vis) { o.el.style.display = 'none'; return; }
     o.el.style.display = '';
     o.el.style.transform = `translate(${sx | 0}px,${sy | 0}px) translate(-50%,-100%)`;
@@ -98,10 +97,10 @@ export function createUI(ctx) {
     if (phoneOpen && performance.now() - lastPhoneRender > 400) renderPhone(v);
     drawLabels(v, me, inside);
     if (inside) {
-      if (v.cu.some(c => c.st === 'slot')) tip('serve', 'Pembeli dateng! Baca pesanannya di nota kuning, tap barangnya di panel biar masuk kresek, terus tap kreseknya buat nyerahin.');
+      if (v.cu.some(c => c.st === 'slot')) tip('serve', 'Pembeli dateng! Baca pesanannya di nota kuning, terus tap barangnya di panel. Barangnya langsung diserahin, dan uangnya masuk sendiri kalau pesanannya udah lengkap.');
       else tip('enter', 'Ini warung kalian. Panel atas isinya barang jualan: harga di kiri, stok di kanan (angka merah = stok tipis). Tunggu pembeli dateng ya.');
       if (v.bx.length) tip('box', 'Kardus dari kurir udah sampai. Tahan tombol Bongkar buat masukin ke stok.');
-    } else if (my) tip('street', 'Kamu lagi di jalan. Geser joystick ke kiri atau kanan buat jalan. Rumah warga di kiri, masjid, MegaMart, dan sawah di kanan.');
+    } else if (my) tip('street2', 'Geser joystick ke arah mana aja buat jalan (PC: WASD). Jalan ke ujung map yang ada tanda panah buat pindah daerah: Perumahan, Pasar, Sawah, sama Kota. Awas angkot pas nyebrang jalan!');
   }
 
   // ---------- mode warung ----------
@@ -137,7 +136,7 @@ export function createUI(ctx) {
     // kresek
     const bag = my ? my.bag : [];
     setHTML($('bagItems'), bag.map((k, i) => `<button data-bi="${i}" aria-label="Balikin ${ITEMS[k].n}">${ITEMS[k].i}</button>`).join(''));
-    $('bagHint').textContent = bag.length ? `Tap buat nyerahin (${bag.length})` : 'Kresek kosong';
+    $('bagHint').textContent = bag.length ? `Kresek antaran (${bag.length})` : 'Kresek antaran';
     $('bag').classList.toggle('full', bag.length > 0);
     // kardus & istirahat
     $('btnBox').hidden = !v.bx.length;
@@ -189,58 +188,90 @@ export function createUI(ctx) {
     $('sidePanel').classList.toggle('min', sideMin); setHTML($('sidePanel'), sh);
     const btn = $('btnAct');
     const key = target ? target.id + target.l + target.ok : '';
-    if (key !== prevKey) { prevKey = key; $('actLabel').textContent = target ? target.l : 'Jalan kiri / kanan'; btn.classList.toggle('off', !target || !target.ok); }
+    if (key !== prevKey) { prevKey = key; $('actLabel').textContent = target ? target.l : 'Jalan ke mana aja'; btn.classList.toggle('off', !target || !target.ok); }
     $('holdFill').style.width = (hold > 0 ? Math.min(100, hold * 100) : 0) + '%';
   }
   $('mis').addEventListener('click', () => { misMin = !misMin; });
   $('sidePanel').addEventListener('click', () => { sideMin = !sideMin; });
 
+  // arah ke daerah tujuan: dari daerah selain warung selalu lewat warung
+  const nextArea = (from, to) => from === to ? null : from === 'warung' ? to : 'warung';
   function drawLabels(v, me, inside) {
     const W = ctx.world;
+    const here = inside ? 'warung' : me.a;
+    const inW = here === 'warung';
     // nama pemain
     for (const p of v.pl) {
       if (p.w && inside) continue;
       const isMe = p.id === ctx.myId();
+      const pa = p.w ? 'warung' : isMe ? me.a : p.a;
+      if (pa !== here) continue;
       const pos = isMe && !p.w ? me : (W.entPos('pl', p.id) || p);
-      label('p' + p.id, `<div class="nm ${isMe ? 'me' : ''}" style="${isMe ? '' : 'background:' + hex(PCOLORS[p.c % PCOLORS.length])}">${esc(p.n)}</div>`, '', pos.x, 2.4, pos.z || LANE_Z);
+      label('p' + p.id, `<div class="nm ${isMe ? 'me' : ''}" style="${isMe ? '' : 'background:' + hex(PCOLORS[p.c % PCOLORS.length])}">${esc(p.n)}</div>`, '', pos.x, 2.75, pos.z);
     }
-    // omongan pembeli
-    for (const c of v.cu) {
-      const pos = W.entPos('cu', c.id) || c;
-      const txt = c.say || (c.st === 'slot' ? c.line : '');
-      if (!txt) continue;
-      label('c' + c.id, `<div class="say out"><b>${esc(c.nm)}:</b> ${esc(txt)}</div>`, '', pos.x, 2.5 * (pos.s || 1) + 0.3, pos.z);
-    }
-    for (const t of v.th) {
-      const pos = W.entPos('th', t.id) || t;
-      label('t' + t.id, `<div class="tap red">${t.st === 'steal' && inside ? 'TANGKEP!' : 'MALING!'}</div>`, '', pos.x, 2.6, pos.z, true, () => ctx.act({ a: 'use', id: 'th:' + t.id }));
+    if (inW) {
+      for (const c of v.cu) {
+        const pos = W.entPos('cu', c.id) || c;
+        const txt = c.say || (c.st === 'slot' ? c.line : '');
+        if (!txt) continue;
+        label('c' + c.id, `<div class="say out"><b>${esc(c.nm)}:</b> ${esc(txt)}</div>`, '', pos.x, 2.9 * (c.ty === 'anak' ? 0.8 : 1) + 0.2, pos.z);
+      }
+      for (const t of v.th) {
+        const pos = W.entPos('th', t.id) || t;
+        label('t' + t.id, `<div class="tap red">${t.st === 'steal' && inside ? 'TANGKEP!' : 'MALING!'}</div>`, '', pos.x, 2.9, pos.z, true, () => ctx.act({ a: 'use', id: 'th:' + t.id }));
+      }
     }
     if (inside) {
-      for (const d of v.dt) if (d.in) label('d' + d.id, `<div class="tap">🧹 Sapu</div>`, '', d.x, 0.6, d.z, false, () => { ctx.act({ a: 'use', id: 'dt:' + d.id }); ctx.sweep(); });
-      for (const l of v.lk) if (!l.b) label('l' + l.id, `<div class="tap">💧 Pasang ember · ${l.t}s</div>`, '', l.x, 1.0, l.z, false, () => ctx.act({ a: 'use', id: 'lk:' + l.id }));
-      for (const r of v.rt) label('r' + r.id, `<div class="tap red">🐭</div>`, '', r.x, 0.7, r.z, false, () => ctx.act({ a: 'use', id: 'rt:' + r.id }));
+      for (const d of v.dt) if (d.in) label('d' + d.id, `<div class="tap">🧹 Sapu</div>`, '', d.x, 0.5, d.z, false, () => { ctx.act({ a: 'use', id: 'dt:' + d.id }); ctx.sweep(); });
+      for (const l of v.lk) if (!l.b) label('l' + l.id, `<div class="tap">💧 Pasang ember · ${l.t}s</div>`, '', l.x, 0.9, l.z, false, () => ctx.act({ a: 'use', id: 'lk:' + l.id }));
+      for (const r of v.rt) label('r' + r.id, `<div class="tap red">🐭</div>`, '', r.x, 0.6, r.z, false, () => ctx.act({ a: 'use', id: 'rt:' + r.id }));
     } else {
-      // papan nama tempat
-      for (const k in HOUSES) label('h' + k, `<div class="plc">${esc(HOUSES[k].n)}</div>`, '', HOUSES[k].x + 1.2, 2.3, 0.2);
-      for (const k in PLACES) label('pl' + k, `<div class="plc">${esc(PLACES[k].n)}</div>`, '', PLACES[k].x, 2.6, 0.2);
-      label('zw', `<div class="plc" style="background:var(--y);color:var(--ink)">Warung Kompak</div>`, '', 0, 4.4, 0);
-      for (const d of v.dt) if (!d.in) label('d' + d.id, `<div class="tap" style="font-size:12px;padding:2px 6px">🧹</div>`, '', d.x, 0.6, d.z, false, () => ctx.act({ a: 'use', id: 'dt:' + d.id }));
-      for (const j of v.jobs) if (j.acc) label('j' + j.id, `<div class="tap">📦 ${esc(HOUSES[j.h].n)} · ${j.it.map(([k, q]) => ITEMS[k].i + '×' + q).join(' ')} · ${j.t}s</div>`, '', HOUSES[j.h].x + 1.2, 3.4, LANE_Z, true);
-      if (!v.power) label('pw', `<div class="tap red">⚡ Meteran listrik</div>`, '', METER.x, 2.8, 0.4, true);
+      // papan nama tempat di daerah ini
+      for (const k in HOUSES) if (HOUSES[k].a === here) label('h' + k, `<div class="plc">${esc(HOUSES[k].n)}</div>`, '', HOUSES[k].x, 0.3, -3.6);
+      for (const k in PLACES) if (PLACES[k].a === here) label('pl' + k, `<div class="plc">${esc(PLACES[k].n)}</div>`, '', PLACES[k].x, 0.3, PLACES[k].z - 0.2);
+      if (inW) label('door', `<div class="plc" style="background:var(--y);color:var(--ink)">🚪 Masuk warung</div>`, '', DOOR.x, 0.2, DOOR.z - 0.3);
+      if (inW) for (const d of v.dt) if (!d.in) label('d' + d.id, `<div class="tap" style="font-size:12px;padding:2px 6px">🧹</div>`, '', d.x, 0.5, d.z, false, () => ctx.act({ a: 'use', id: 'dt:' + d.id }));
+      // tujuan penting: tanda di tempat, atau di pintu keluar yang ngarah ke sana
+      const goals = {};
+      const want = (area, txt) => { const n = nextArea(here, area); if (n) (goals[n] = goals[n] || []).push(txt); };
+      for (const j of v.jobs) if (j.acc) {
+        const H2 = HOUSES[j.h];
+        if (H2.a === here) label('j' + j.id, `<div class="tap">📦 ${esc(H2.n)} · ${j.it.map(([k, q]) => ITEMS[k].i + '×' + q).join(' ')} · ${j.t > 999 ? '' : j.t + 's'}</div>`, '', H2.x, 3.4, -3.2, true);
+        else want(H2.a, '📦');
+      }
+      if (!v.power) { if (inW) label('pw', `<div class="tap red">⚡ Meteran listrik</div>`, '', METER.x, 2.6, METER.z, true); else want('warung', '⚡'); }
+      if (v.cu.some(c => c.st === 'slot') && !inW && !v.pl.some(p => p.w)) want('warung', '🛒');
+      if (v.th.length && !inW) want('warung', '🦹');
       const s = v.ms.s;
-      if (s && s.place && !(v.talk || {})[s.place]) label('ms', `<div class="tap">❗ ${esc(placeName(s.place))}</div>`, '', HOUSES[s.place].x + 1.2, 3.6, 0.4, true);
+      if (s && s.place && !(v.talk || {})[s.place]) { const pp = placePos(s.place); if (pp.a === here) label('ms', `<div class="tap">❗ ${esc(placeName(s.place))}</div>`, '', pp.x, 3.8, pp.z, true); else want(pp.a, '❗'); }
+      const hr = v.tm / 60;
+      for (const x of v.side) if (!x.done && hr >= x.from - 0.5 && hr <= x.to) { const pp = placePos(x.loc); if (pp.a !== here) want(pp.a, '💼'); }
+      // tanda pintu keluar daerah
+      const A = AREAS[here];
+      for (const e of A.exits) {
+        const m = (e.a + e.b) / 2;
+        let x, z, ar;
+        if (e.s === 'w') { x = A.x0 + 0.9; z = m; ar = '⬅'; } else if (e.s === 'e') { x = A.x1 - 0.9; z = m; ar = '➡'; } else if (e.s === 'n') { x = m; z = A.z0 + 0.9; ar = '⬆'; } else { x = m; z = A.z1 - 0.9; ar = '⬇'; }
+        const g = goals[e.to] ? ' ' + [...new Set(goals[e.to])].join('') : '';
+        label('ex' + e.s, `<div class="exit ${g ? 'hot' : ''}">${ar} ${esc(e.l)}${g}</div>`, '', x, 0.4, z, true);
+      }
     }
     const now = performance.now();
     for (let i = floats.length - 1; i >= 0; i--) {
       const f = floats[i], k = (now - f.t0) / 1600;
       if (k >= 1) { floats.splice(i, 1); continue; }
-      label('f' + f.t0 + i, `<div class="fl out" style="color:${esc(f.c || '#fff')};opacity:${(1 - k * k).toFixed(2)}">${esc(f.s)}</div>`, '', f.x, 2.8 + k * 1.2, f.z);
+      if ((f.a || 'warung') !== here) continue;
+      label('f' + f.t0 + i, `<div class="fl out" style="color:${esc(f.c || '#fff')};opacity:${(1 - k * k).toFixed(2)}">${esc(f.s)}</div>`, '', f.x, 3.0 + k * 1.2, f.z);
     }
     flushLabels();
   }
+  function areaBanner(n) {
+    const el = $('areaBan'); el.textContent = n; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+  function shake() { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); }
 
   // ---------- HP ----------
-  const TABS = [['belanja', 'Belanja online'], ['harga', 'Atur harga'], ['upgrade', 'Upgrade'], ['antar', 'Antar'], ['hutang', 'Buku hutang'], ['misi', 'Misi'], ['celengan', 'Celengan'], ['room', 'Room & save']];
+  const TABS = [['belanja', 'Belanja online'], ['grosir', 'Grosir pasar'], ['harga', 'Atur harga'], ['upgrade', 'Upgrade'], ['antar', 'Antar'], ['hutang', 'Buku hutang'], ['misi', 'Misi'], ['celengan', 'Celengan'], ['room', 'Room & save']];
   function openPhone(tab) { if (tab) phoneTab = tab; phoneOpen = true; $('phone').hidden = false; lastPhoneRender = 0; const v = ctx.view(); if (v) renderPhone(v, true); }
   function closePhone() { phoneOpen = false; $('phone').hidden = true; }
   $('phoneClose').onclick = closePhone;
@@ -268,6 +299,18 @@ export function createUI(ctx) {
           h += `<div class="it" style="${unl ? '' : 'opacity:.45'}"><div class="e">${it.i}</div><div class="t"><b>${it.n}</b><small>${unl ? `Stok ${v.stock[k]}/${capOf(k, v.up)} · isi ${it.box} · ${rp(cost)}` : why}</small></div>${unl ? `<button class="yb" style="min-height:38px;font-size:14px;padding:4px 12px" data-a="buy" data-k="${k}" ${v.money < cost ? 'disabled' : ''}>Pesen</button>` : ''}</div>`;
         }
       }
+    } else if (phoneTab === 'grosir') {
+      const ok = ctx.nearGrosir();
+      h += `<div class="note2">${ok ? 'Harga grosir 15% lebih murah dari belanja online, dan kardusnya langsung dianter becak ke warung.' : 'Datang ke <b>Agen Grosir Koh Ahan</b> di Pasar (keluar lewat gang utara warung) buat belanja di sini. Harganya 15% lebih murah dan langsung sampai.'}</div>`;
+      for (const [cat, cn] of CATS) {
+        if (cat === 'pulsa') continue;
+        h += `<div class="sec">${cn}</div>`;
+        for (const k of IKEYS) {
+          const it = ITEMS[k]; if (it.cat !== cat || !isUnlocked(k, v.lv, v.up)) continue;
+          const cost = Math.round(it.c * it.box * 0.85 / 100) * 100;
+          h += `<div class="it"><div class="e">${it.i}</div><div class="t"><b>${it.n}</b><small>Stok ${v.stock[k]}/${capOf(k, v.up)} · isi ${it.box} · <s style="opacity:.6">${rpShort(it.c * it.box)}</s> ${rp(cost)}</small></div><button class="yb" style="min-height:38px;font-size:14px;padding:4px 12px" data-a="grosir" data-k="${k}" ${!ok || v.money < cost ? 'disabled' : ''}>Borong</button></div>`;
+        }
+      }
     } else if (phoneTab === 'harga') {
       h += `<div class="note2">Murah bikin pembeli lebih sabar & reputasi naik. Mahal untungnya gede, tapi pembeli cepet bete.</div>`;
       for (const k of IKEYS) {
@@ -281,7 +324,7 @@ export function createUI(ctx) {
         h += `<div class="it" style="${lock ? 'opacity:.5' : ''}"><div class="t"><b>${u.n}</b><small>${u.d}</small><small>${own ? 'Udah kepasang' : lock ? 'Kebuka di Level ' + u.lv : rp(u.p)}</small></div>${own ? '<span style="font-size:22px">✅</span>' : lock ? '' : `<button class="yb" style="min-height:38px;font-size:14px;padding:4px 12px" data-a="upg" data-k="${k}" ${v.money < u.p ? 'disabled' : ''}>Beli</button>`}</div>`;
       }
     } else if (phoneTab === 'antar') {
-      h += `<div class="note2">Terima pesanan, masukin barangnya ke kresek di warung, terus jalan ke rumahnya. Enaknya: satu jaga warung, satu nganter.</div>`;
+      h += `<div class="note2">Terima pesanan, tap barangnya di warung biar masuk kresek, terus jalan ke rumahnya. Rumah Bu RT & Bu Guru di sebelah warung, sisanya di Perumahan. Enaknya: satu jaga warung, satu nganter.</div>`;
       if (!v.jobs.length) h += `<div class="note2" style="margin-top:14px">Belum ada pesanan.</div>`;
       for (const j of v.jobs) {
         const need = j.it.map(([k, q]) => ITEMS[k].i + '×' + q).join('  ');
@@ -296,7 +339,7 @@ export function createUI(ctx) {
       const s = v.ms.s;
       if (s) h += `<div class="sec">Misi utama ${s.i + 1} dari ${s.n}</div><div class="it"><div class="t"><b>${esc(s.ti)}</b><small>${esc(s.de)}</small></div></div>`;
       h += `<div class="sec">Misi harian</div>` + v.ms.d.map(d => `<div class="it"><div class="e">${d.ok ? '✅' : '📝'}</div><div class="t"><b>${esc(d.ti)}</b><small>${d.ok ? 'Beres!' : d.end ? 'Dicek pas tutup · kabur ' + d.c : d.money ? rpShort(d.c) + ' / ' + rpShort(d.g) : d.c + ' / ' + d.g} · hadiah ${rp(d.rw)}</small></div></div>`).join('');
-      h += `<div class="sec">Rintangan</div><div class="note2">🦹 Maling: tap "Tangkep" pas dia nyolong, atau kejar di jalan.<br>🐭 Tikus: tap tikusnya.<br>💧 Atap bocor pas hujan: tap buat pasang ember.<br>⚡ Mati lampu: benerin di meteran kiri warung.<br>😤 Pembeli rewel suka ganti pesanan.<br>🧹 Kotoran bikin reputasi turun.<br>🏪 MegaMart promo: pembeli sepi kalau reputasi jelek.<br>🛵 Kurir telat: pesen stok lebih awal.<br>☕ Energi abis: istirahat (ngopi/makan) di warung.</div>`;
+      h += `<div class="sec">Rintangan</div><div class="note2">🦹 Maling: tap "Tangkep" pas dia nyolong, atau kejar di jalan.<br>🐭 Tikus: tap tikusnya.<br>💧 Atap bocor pas hujan: tap buat pasang ember.<br>⚡ Mati lampu: benerin di meteran kiri warung.<br>🚐 Angkot: hati-hati pas nyebrang jalan raya.<br>😤 Pembeli rewel suka ganti pesanan.<br>🧹 Kotoran bikin reputasi turun.<br>🏪 MegaMart promo: pembeli sepi kalau reputasi jelek.<br>🛵 Kurir telat: pesen stok lebih awal.<br>☕ Energi abis: istirahat (ngopi/makan) di warung.</div>`;
     } else if (phoneTab === 'celengan') {
       const g = 1e7;
       h += `<div class="sec">Celengan renovasi warung</div><div class="big num" style="letter-spacing:0">${rp(v.cel)}</div><div class="pbar"><i style="width:${Math.min(100, v.cel / g * 100)}%"></i></div><div class="note2" style="margin-top:6px">Target ${rp(g)} buat ngerenov warung jadi toko kelontong. Sisain modal buat stok ya.</div>`;
@@ -308,7 +351,7 @@ export function createUI(ctx) {
       h += `<div class="sec">Kode room</div><div class="big num">${esc(ctx.code())}</div>`;
       if (ctx.online()) h += `<button class="yb" style="width:100%" data-x="invite">Salin link undangan</button><div class="note2" style="margin-top:6px">Kirim link ini ke temen. Dia tinggal buka terus tap Gabung.</div>`;
       else h += `<div class="note2">Mode offline, temen nggak bisa gabung.</div>`;
-      h += `<div class="sec">Pemain (${v.pl.length}/4)</div>` + v.pl.map(p => `<div class="it"><div class="e"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${hex(PCOLORS[p.c % PCOLORS.length])}"></span></div><div class="t"><b>${esc(p.n)}${p.id === ctx.myId() ? ' (kamu)' : ''}</b><small>${p.id === 'host' ? 'Host' : 'Temen'} · ${p.w ? 'jaga warung' : 'di jalan'} · energi ${p.en}%</small></div></div>`).join('');
+      h += `<div class="sec">Pemain (${v.pl.length}/4)</div>` + v.pl.map(p => `<div class="it"><div class="e"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${hex(PCOLORS[p.c % PCOLORS.length])}"></span></div><div class="t"><b>${esc(p.n)}${p.id === ctx.myId() ? ' (kamu)' : ''}</b><small>${p.id === 'host' ? 'Host' : 'Temen'} · ${p.w ? 'jaga warung' : esc((AREAS[p.a] || AREAS.warung).n)} · energi ${p.en}%</small></div></div>`).join('');
       h += `<div class="sec">Save</div>`;
       if (host) h += `<div class="note2">Otomatis kesimpen tiap warung tutup & tiap 1 menit (slot ${ctx.slot()}).</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="gb" data-x="save">Simpan sekarang</button><button class="db" data-x="export">Salin kode save</button></div><textarea class="inp" id="exportOut" readonly hidden style="margin-top:8px"></textarea>`;
       else h += `<div class="note2">Progress disimpen di HP/PC host.</div>`;
@@ -367,7 +410,7 @@ export function createUI(ctx) {
     $('mOk').onclick = () => { closeModal(); cb && cb(); };
   }
 
-  return { update, toast, addFloat, moneyFx, dialog, openPhone, closePhone, phoneOpen: () => phoneOpen, showWin, showInfo, closeModal, modalOpen: () => !!modalKind || !$('dlg').hidden,
+  return { update, toast, addFloat, moneyFx, dialog, areaBanner, shake, openPhone, closePhone, phoneOpen: () => phoneOpen, showWin, showInfo, closeModal, modalOpen: () => !!modalKind || !$('dlg').hidden,
     reset() { for (const [, o] of pool) o.el.remove(); pool.clear(); floats.length = 0; closePhone(); closeModal(); sumShownDay = -1; $('toasts').innerHTML = ''; dlgQ.length = 0; $('dlg').hidden = true; shopKey = ''; } };
 }
 

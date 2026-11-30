@@ -247,6 +247,15 @@ textarea.inp{font-size:13px;letter-spacing:0;height:90px;resize:none}
   .say{font-size:13px;max-width:230px}
   .dlg{padding:8px 12px}.dlg .av{width:48px;height:48px;font-size:26px}.dlg p{font-size:14px}
 }
+
+.fade{position:fixed;inset:0;background:#120b06;opacity:0;pointer-events:none;transition:opacity .2s;z-index:7}.fade.on{opacity:1}
+.areaban{position:fixed;left:50%;top:34%;transform:translateX(-50%);font-size:clamp(26px,5vw,44px);font-weight:800;color:var(--y);-webkit-text-stroke:1.5px #3a2208;opacity:0;pointer-events:none;z-index:7;white-space:nowrap}
+.areaban.on{animation:ban 1.8s ease-out}
+@keyframes ban{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0}}
+.exit{font-weight:800;font-size:13px;color:#fff;background:rgba(24,15,8,.78);border:1.5px solid rgba(255,255,255,.5);padding:3px 10px;border-radius:99px}
+.exit.hot{background:var(--y);color:var(--ink);border-color:#8a5a12;animation:bob 1s infinite}
+body.shake #c{animation:shk .35s}
+@keyframes shk{20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
 @media (prefers-reduced-motion:reduce){.toast,.tap,.ab.hot .ic,.moneyfx{animation:none}}
 </style>
 </head>
@@ -278,7 +287,7 @@ textarea.inp{font-size:13px;letter-spacing:0;height:90px;resize:none}
       <div class="panel pulsa int" id="pPulsa"><span class="pill">Konter pulsa</span><div class="grid" id="gPulsa"></div></div>
       <div class="bagw"><button class="bag" id="bag" aria-label="Kresek: tap buat nyerahin">
         <svg viewBox="0 0 100 100"><path d="M30 22c0-10 6-16 12-16s8 6 8 12M70 22c0-10-6-16-12-16s-8 6-8 12" fill="none" stroke="#202226" stroke-width="5" stroke-linecap="round"/><path d="M14 30c6-8 66-8 72 0l6 58c1 6-4 9-10 9H18c-6 0-11-3-10-9z" fill="#1d1f23"/><path d="M24 34c10 8 42 10 54 0" stroke="#3a3d44" stroke-width="3" fill="none"/><path d="M20 50l4 40M80 50l-4 40" stroke="#2d3036" stroke-width="3"/></svg>
-        <span class="items" id="bagItems"></span><span class="hint" id="bagHint">Kresek</span></button></div>
+        <span class="items" id="bagItems"></span><span class="hint" id="bagHint">Kresek antaran</span></button></div>
       <div class="acts">
         <button class="ab" id="btnExit"><span class="ic">🗺️</span>Keluar warung</button>
         <button class="ab" id="btnBox" hidden><span class="ic">📦</span><span id="boxL">Bongkar</span><span class="hf"><i id="boxHf"></i></span></button>
@@ -294,13 +303,13 @@ textarea.inp{font-size:13px;letter-spacing:0;height:90px;resize:none}
   <div id="streetUI" hidden>
     <div class="panel mis int" id="mis"></div>
     <div class="panel side int" id="sidePanel"></div>
-    <div class="joyhint" id="joyHint">geser<br>kiri / kanan</div>
+    <div class="joyhint" id="joyHint">geser<br>buat jalan</div>
     <div class="joy" id="joy" hidden><div class="knob" id="knob"></div></div>
     <div class="outbar">
       <button class="hp" data-hp="antar"><span class="ph"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>HP<span class="badge" id="hpBadge2" hidden>1</span></button>
-      <button class="yb act off" id="btnAct"><i class="hf" id="holdFill"></i><span id="actLabel">Jalan ke kiri / kanan</span></button>
+      <button class="yb act off" id="btnAct"><i class="hf" id="holdFill"></i><span id="actLabel">Jalan ke mana aja</span></button>
     </div>
-    <div class="pchint" id="pcHint" hidden>A / D atau ← → jalan · E aksi (tahan) · H buka HP</div>
+    <div class="pchint" id="pcHint" hidden>WASD / panah buat jalan · E aksi (tahan) · H buka HP</div>
   </div>
   <button class="yb nextday" id="nextDayBtn" hidden>Buka hari berikutnya</button>
   <div class="dlg int" id="dlg" hidden><div class="av" id="dlgAv">🙂</div><div><b id="dlgN"></b><p id="dlgT"></p></div><small>Tap buat lanjut ▸</small></div>
@@ -326,7 +335,7 @@ textarea.inp{font-size:13px;letter-spacing:0;height:90px;resize:none}
         <button class="yb" id="btnHost">Main / Bikin Room</button>
         <button class="gb" id="btnJoinOpen">Gabung Room Temen</button>
       </div>
-      <div class="foot">Langsung di browser. HP: geser buat jalan, tap buat jualan. PC: A/D + E + klik.<br>Paling enak di HP posisi landscape. Room bisa sampai 4 orang.</div>
+      <div class="foot">Langsung di browser. HP: geser buat jalan, tap buat jualan. PC: WASD + E + klik.<br>Paling enak di HP posisi landscape. Room bisa sampai 4 orang.</div>
     </div>
     <div id="mSlots" hidden>
       <div class="lab">Pilih slot save</div>
@@ -351,6 +360,8 @@ textarea.inp{font-size:13px;letter-spacing:0;height:90px;resize:none}
   </div>
 </div>
 
+<div class="fade" id="fade"></div>
+<div class="areaban out" id="areaBan"></div>
 <div class="ov dim" id="modal" hidden><div class="card2" id="modalCard"></div></div>
 <div class="rot" id="rotHint" hidden>📱↻ Putar HP ke landscape biar lebih enak <button class="db" id="rotX" style="min-height:30px;padding:2px 10px">Oke</button></div>
 <!--SCRIPT-->
